@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="habit_card_placeholder">输入习惯名称</string>
+    <string name="habit_card_goal">目标</string>
+    <string name="habit_card_reminder">提醒</string>
+    <string name="habit_card_count_unit">次</string>
+    <string name="habit_card_hint">请输入大于 0 的目标值</string>
+    <string name="habit_list_tab">习惯列表</string>
+    <string name="habit_history_tab">打卡记录</string>
+    <string name="habit_check_today">打卡</string>
+    <string name="habit_undo_today">取消打卡</string>
+    <string name="habit_edit_record">填写打卡记录</string>
+    <string name="habit_not_today">今天休息</string>
+    <string name="habit_card_select_days">选择重复日期</string>
+    <string name="habit_card_save_failed">保存失败，请重试</string>
+</resources>

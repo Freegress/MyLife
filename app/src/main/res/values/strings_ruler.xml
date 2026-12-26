@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ruler_minutes">分钟</string>
+    <string name="ruler_hours">小时</string>
+    <string name="ruler_keyboard">输入数值</string>
+    <string name="ruler_slide">滑动刻度</string>
+    <string name="ruler_range">%1$d – %2$d %3$s</string>
+    <string name="ruler_amount">%1$s %2$s</string>
+    <string name="ruler_edit">调整%1$s</string>
+    <string name="ruler_session">本轮总时长</string>
+    <string name="ruler_session_hint">已专注 %1$s，调整后保留已用时间</string>
+    <string name="ruler_update_failed">时长未保存，请重试</string>
+    <string name="ruler_reminder">提前提醒</string>
+    <string name="ruler_date_only">仅日期</string>
+    <string name="ruler_estimate">预计时长</string>
+    <string name="ruler_duration">记录时长</string>
+    <string name="ruler_time">设置时间</string>
+</resources>

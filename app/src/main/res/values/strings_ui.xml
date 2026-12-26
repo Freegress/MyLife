@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  应用外壳（顶栏 / 底栏 / 侧边栏 / 一级入口）的文案。
+  单独成文件是为了把"外壳"的文案与各业务页面的文案分开维护：
+  strings.xml 已经 400+ 条，外壳改动本来最频繁，混在一起非常难定位。
+-->
+<resources>
+    <string name="action_add">添加</string>
+
+    <string name="tab_tools">工具</string>
+    <string name="screen_tools">工具</string>
+    <string name="screen_customize">自定义</string>
+
+    <string name="drawer_open">打开侧边栏</string>
+    <string name="drawer_close">关闭侧边栏</string>
+    <string name="drawer_group_browse">浏览</string>
+    <string name="drawer_group_preferences">偏好</string>
+    <string name="drawer_categories">分类</string>
+    <string name="drawer_customize">自定义</string>
+    <string name="drawer_stats">统计</string>
+    <string name="drawer_goals">目标</string>
+    <string name="drawer_settings">设置</string>
+    <!-- 说明文字收进"小圆圈问号"后用的通用文案 -->
+    <string name="info_hint_action">查看说明</string>
+    <string name="info_dialog_confirm">知道了</string>
+    <!-- 定时提醒（每隔一段时间提醒一次） -->
+    <string name="screen_interval">定时提醒</string>
+</resources>

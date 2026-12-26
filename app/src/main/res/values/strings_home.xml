@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  首页（Today）文案。
+  单独一份文件而不是塞进 strings.xml：首页改造的文案全部集中在这里，
+  冲突面最小；主题/组件层的中性文案仍留在 strings_ui.xml。
+-->
+<resources>
+
+    <string name="agenda_month">%1$d月</string>
+    <string name="agenda_previous_month">上个月</string>
+    <string name="agenda_next_month">下个月</string>
+    <string name="agenda_previous_week">上一周</string>
+    <string name="agenda_next_week">下一周</string>
+    <string name="agenda_expand">展开月历</string>
+    <string name="agenda_collapse">收起月历</string>
+    <string name="agenda_flexible">待定</string>
+    <string name="home_filter_close">关闭</string>
+
+    <!-- 列表行 -->
+    <string name="home_tag_task">任务</string>
+    <string name="home_tag_habit">习惯</string>
+    <string name="home_tag_event">日程</string>
+    <string name="home_entry_all_day">全天</string>
+
+    <!-- 空状态 -->
+    <string name="home_filter_empty_title">没有符合这个筛选的条目</string>
+
+    <string name="timeline_adjust_time">松开改为 %1$s</string>
+</resources>

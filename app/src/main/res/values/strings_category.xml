@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  分类页（参考 HabitNow 的 Categories 页）新增文案。
+  单独成文件：分类页的文案集中维护，避免与 strings.xml 的 400+ 条混在一起冲突。
+  已有的通用文案（category_title / category_empty_* / action_create_category 等）继续复用 strings.xml。
+-->
+<resources>
+    <string name="category_section_custom">自定义分类</string>
+    <string name="category_section_custom_count">%1$d 个可用</string>
+    <string name="category_entry_count">%1$d 个条目</string>
+    <string name="category_section_default">默认分类</string>
+    <string name="category_section_default_hint">不可编辑</string>
+</resources>

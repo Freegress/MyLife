@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  日历域文案（阶段 8 周视图改造）。
+  规则：只在月/周标题、星期窄名、时间区间格式里出现中文，全部集中在这里；
+  strings.xml 里已有的 calendar_* 名字（今天/上一页/新建日程/全天/重复…）直接复用，不在这里重复定义。
+-->
+<resources>
+
+    <!-- 周导航：ColorOS 形态的“2026年10月 第 44 周” -->
+    <string name="calendar_month_title">%1$d年%2$d月</string>
+    <string name="calendar_week_of">第 %1$d 周</string>
+    <string name="calendar_prev_week">上一周</string>
+    <string name="calendar_next_week">下一周</string>
+
+    <!--
+      星期窄名：按 java.time.DayOfWeek.value（周一=1 … 周日=7）顺序存放，
+      取用时直接 value-1 作下标。用资源而不是 DayOfWeek.getDisplayName 是因为
+      后者在部分系统语言包里会返回“周一/Mon”而不是设计要的单字。
+    -->
+    <string-array name="calendar_weekday_narrow">
+        <item>一</item>
+        <item>二</item>
+        <item>三</item>
+        <item>四</item>
+        <item>五</item>
+        <item>六</item>
+        <item>日</item>
+    </string-array>
+
+    <!-- 事件块内的紧凑时间（%1$s / %2$s 是 08:00 这样的时刻串） -->
+    <string name="calendar_time_range">%1$s - %2$s</string>
+    <string name="calendar_time_range_next_day">%1$s - 次日 %2$s</string>
+
+    <!-- 详情弹窗里的完整时间 -->
+    <string name="calendar_date_all_day">%1$d 月 %2$d 日 · 全天</string>
+    <string name="calendar_date_time_range">%1$d 月 %2$d 日 %3$s - %4$s</string>
+    <string name="calendar_date_time_range_next_day">%1$d 月 %2$d 日 %3$s → %4$d 月 %5$d 日 %6$s</string>
+
+    <!-- 周视图二维表：全天行的行首标签复用 strings.xml 的 calendar_all_day（「全天」）,
+         周视图表头的星期窄名复用上面的 calendar_weekday_narrow，故这里不再重复定义。 -->
+
+</resources>

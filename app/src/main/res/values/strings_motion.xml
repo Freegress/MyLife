@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accent_tangerine">日落橙</string>
+    <string name="open_drawer">打开侧边栏</string>
+    <string name="daily_empty">暂无安排，点击 ＋ 添加</string>
+    <string name="daily_create">添加安排</string>
+    <string name="habit_overview">今日打卡</string>
+    <string name="habit_target">共 %1$d 项计划</string>
+    <string name="habit_week">最近七天</string>
+    <string name="focus_target">目标 %1$d 分钟</string>
+    <string name="tool_shortcuts">快捷入口</string>
+    <string name="habit_first">从一件每天都能做到的小事开始。</string>
+    <string name="tools_waiting">开发中</string>
+    <string name="focus_recess">休息 %1$d 分钟</string>
+    <string name="habit_log">打卡记录</string>
+    <string name="habit_week_total">达成 %1$d 次</string>
+    <string name="task_rate_label">任务完成率</string>
+    <string name="habit_rate_label">习惯达标率</string>
+</resources>

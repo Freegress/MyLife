@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  任务页（阶段 8 改造：快捷筛选 + 单次/重复分栏）专属文案。
+
+  为什么不写进 strings.xml：那个文件由 Lead 独占，多个页面并行改造时同时改它必然冲突。
+  本域文案只放这里；已经在 strings.xml 里存在的通用名字（task_filter_all / task_filter_today /
+  task_filter_done / task_empty_filtered_* / action_create_task …）直接复用，不重复定义。
+-->
+<resources>
+
+    <!-- 顶部两个 tab -->
+    <string name="task_tab_single">单次任务</string>
+    <string name="task_tab_repeating">重复任务</string>
+
+
+    <!-- 筛选图标与筛选弹窗 -->
+    <string name="task_filter_week">本周</string>
+    <string name="task_filter_undone">未完成</string>
+
+    <!-- 列表行 -->
+    <string name="task_tag_label">任务</string>
+    <string name="task_row_due">截止 %1$s</string>
+
+    <!-- 空状态 -->
+    <string name="task_list_empty_title">没有任务</string>
+    <string name="task_list_empty_desc">点右下角的 + 添加第一件要做的事。</string>
+    <string name="task_list_empty_repeating_title">没有重复任务</string>
+    <string name="task_list_empty_repeating_desc">重复任务适合每天或每周固定要做的安排。</string>
+
+    <string name="task_delete_series_title">删除整组重复任务？</string>
+    <string name="task_delete_series_message">「%1$s」的所有日期和完成记录都会被删除。</string>
+</resources>

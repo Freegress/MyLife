@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 自定义（Customize）页文案，参考 HabitNow 的 Customize 页分组。 -->
+<resources>
+    <string name="customize_theme">主题</string>
+    <string name="customize_theme_hint">立即生效 · 已保存到本地</string>
+    <string name="customize_theme_light">浅色</string>
+    <string name="customize_theme_dark">深色</string>
+    <string name="customize_theme_system">跟随系统</string>
+    <string name="customize_accent">强调色</string>
+    <string name="customize_accent_hint">同时作用于按钮、日期条与勾选状态</string>
+    <string name="customize_icon_style">分类图标风格</string>
+    <string name="customize_icon_style_classic">经典</string>
+    <string name="customize_icon_style_simple">简约</string>
+    <string name="customize_icon_style_hint">经典 = 白图标 + 分类色底；简约 = 分类色图标 + 浅色底</string>
+    <string name="customize_preview">预览</string>
+</resources>

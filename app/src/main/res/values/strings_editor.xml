@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  任务编辑器（按 HabitNow 表单骨架重排）专属文案。
+
+  为什么单独一个文件：strings_task.xml 正被"任务列表左滑删除"那条线改，
+  两边同时写同一个文件必然冲突；编辑器新增的文案统一放这里。
+  已在 strings.xml 里存在的通用名字（task_field_* / priority_* / reminder_* /
+  action_cancel / action_save / calendar_repeat_* …）直接复用，不重复定义。
+-->
+<resources>
+
+    <!-- 属性行：重复（strings.xml 里只有 habit_field_repeat / calendar_field_repeat，
+         语义分别属于习惯与日程，所以编辑器单独定义） -->
+    <string name="editor_field_repeat">重复</string>
+
+    <!-- 属性行右侧的"空值"占位。日期类空值由 DateTimeFormat 统一给「未设置」，
+         这里补的是时长这类不走日期格式化的字段。 -->
+    <string name="editor_value_unset">未设置</string>
+
+    <!-- 日期时间行的动作菜单：一行只有时间和日期两个可点项，避免再次铺一排胶囊 -->
+    <string name="editor_time_choose_date">选择日期</string>
+    <string name="editor_time_choose_time">选择时间</string>
+
+    <!-- 预计时长：数字输入对话框 -->
+    <string name="editor_estimate_unit">分钟</string>
+    <string name="editor_minutes_value">%1$d 分钟</string>
+
+</resources>

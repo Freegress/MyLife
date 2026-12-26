@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="task_unscheduled">未设置时间</string>
+    <string name="task_reopen">取消完成</string>
+    <string name="task_input_title">输入任务标题</string>
+    <string name="task_card_time">时间</string>
+    <string name="task_card_start">开始时间</string>
+    <string name="task_card_repeat">重复</string>
+    <string name="task_card_note">备注</string>
+    <string name="task_card_priority">优先级 · %1$s</string>
+    <string name="task_card_reset">跟随分类</string>
+    <string name="task_card_remind_time">选择提醒对应的截止时间</string>
+    <string name="task_card_remind_due">截止前提醒</string>
+    <string name="task_card_remind_start">开始前提醒</string>
+    <string name="task_card_remind_end">结束前提醒</string>
+    <string name="task_card_save_error">保存失败，请重试</string>
+    <string name="task_weekdays">一二三四五六日</string>
+    <string-array name="task_colors">
+        <item>柠檬黄</item><item>薄荷绿</item><item>青绿</item>
+        <item>天蓝</item><item>紫色</item><item>琥珀色</item>
+        <item>玫瑰红</item><item>灰蓝</item><item>橄榄绿</item>
+    </string-array>
+</resources>

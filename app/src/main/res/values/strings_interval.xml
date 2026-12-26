@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  定时提醒（间隔循环）页面文案。
+  只被 ui/screens/intervals 使用，避免和其他页面的 strings 文件互相覆盖。
+-->
+<resources>
+    <string name="interval_section_title">定时提醒</string>
+    <string name="interval_section_count">共 %1$d 条</string>
+    <string name="interval_section_hint">按固定间隔反复提醒同一件事，例如每 45 分钟喝水、每 2 小时起身远眺。间隔最长 1 天。</string>
+
+    <string name="interval_empty_title">还没有定时提醒</string>
+    <string name="interval_empty_desc">设一个间隔，到点就会收到一次通知；关闭 App 也能响。</string>
+    <string name="interval_empty_action">新建定时提醒</string>
+
+    <string name="interval_new">新建定时提醒</string>
+    <string name="interval_edit">编辑定时提醒</string>
+
+    <string name="interval_field_title">提醒什么</string>
+    <string name="interval_field_note">备注（可选）</string>
+    <string name="interval_field_interval">间隔</string>
+    <string name="interval_field_amount">数字</string>
+
+    <string name="interval_unit_minutes">分钟</string>
+    <string name="interval_unit_hours">小时</string>
+
+    <string name="interval_error_title">先写下要提醒的事情</string>
+    <string name="interval_error_number">请填一个正整数</string>
+    <string name="interval_error_range">间隔要在 1 分钟到 24 小时之间</string>
+
+    <string name="interval_every_minutes">每 %1$d 分钟</string>
+    <string name="interval_every_hours">每 %1$d 小时</string>
+    <string name="interval_every_day">每天一次</string>
+
+    <string name="interval_next_today">下次 今天 %1$s</string>
+    <string name="interval_next_tomorrow">下次 明天 %1$s</string>
+    <string name="interval_next_later">下次 %1$s %2$s</string>
+    <string name="interval_disabled">已关闭</string>
+
+    <string name="interval_delete_title">删除定时提醒</string>
+    <string name="interval_delete_message">删除「%1$s」后不会再收到它的提醒。</string>
+    <string name="interval_toast_saved">已保存「%1$s」</string>
+    <string name="interval_toast_deleted">已删除「%1$s」</string>
+</resources>

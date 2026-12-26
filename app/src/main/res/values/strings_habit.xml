@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  习惯页新增文案（名称 + 横滑打卡格）。
+
+  独立成文件而不是往 strings.xml 里加：strings.xml 是共享文件，并行改造时
+  同时改它必然冲突；这里只放习惯页自己的名字，已有的 habit_empty_title /
+  habit_toast_checked / action_create_habit 等名字仍然直接复用。
+-->
+<resources>
+    <!-- 右下角新建按钮的无障碍描述 -->
+    <string name="habit_strip_fab_new">新建习惯</string>
+
+    <!-- 日期格的无障碍描述：习惯名 + 具体哪一天 -->
+    <string name="habit_strip_check_desc">打卡「%1$s」· %2$s</string>
+    <string name="habit_strip_uncheck_desc">取消「%1$s」· %2$s 的打卡</string>
+    <string name="habit_strip_record_desc">记录「%1$s」· %2$s 的值</string>
+    <string name="habit_strip_off_plan_desc">「%1$s」· %2$s 不在计划里</string>
+
+    <!-- 日期文案 -->
+    <string name="habit_date_month_day">%1$d月%2$d日</string>
+
+    <!-- 数值弹窗标题：横滑补记历史时，光有习惯名分不清是哪一天 -->
+    <string name="habit_value_dialog_title_at">%1$s · %2$s</string>
+
+    <!-- 表头上方的星期标签，下标 = DayOfWeek.value - 1（周一为 0） -->
+    <string-array name="habit_strip_weekdays">
+        <item>周一</item>
+        <item>周二</item>
+        <item>周三</item>
+        <item>周四</item>
+        <item>周五</item>
+        <item>周六</item>
+        <item>周日</item>
+    </string-array>
+</resources>

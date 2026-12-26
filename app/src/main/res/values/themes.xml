@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!--
+      冷启动窗口背景必须与 Compose 深色主题的 background 一致（#0E1512），
+      否则深色 App 启动会先闪一下白屏。
+      无 ActionBar：标题栏由 Compose 的 TopAppBar 绘制。
+    -->
+    <style name="Theme.EfficiencyApp" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/app_window_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

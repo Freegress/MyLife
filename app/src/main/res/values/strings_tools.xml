@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 工具页（参考 Life Companion 的 Tools 网格）的文案。 -->
+<resources>
+    <string name="tools_title">工具</string>
+    <string name="tools_tasks">任务</string>
+    <string name="tools_calendar">日程</string>
+    <string name="tools_habits">习惯</string>
+    <string name="tools_focus">专注</string>
+    <string name="tools_goals">目标</string>
+    <string name="tools_stats">统计</string>
+    <string name="tools_categories">分类</string>
+    <string name="tools_notes">笔记</string>
+    <string name="tools_calculator">计算器</string>
+    <string name="tools_coming_soon">这个工具还在开发中</string>
+    <string name="tools_interval">定时提醒</string>
+    <string name="tools_reorder_hint">长按卡片可拖拽排序</string>
+    <string name="tools_quadrants">四象限</string>
+    <string name="tools_anniversaries">纪念日</string>
+    <string name="quadrant_first">重要且紧急</string>
+    <string name="quadrant_second">重要不紧急</string>
+    <string name="quadrant_third">不重要但紧急</string>
+    <string name="quadrant_fourth">不重要不紧急</string>
+    <string name="quadrant_add">添加%1$s任务</string>
+    <string name="quadrant_empty">没有任务</string>
+    <string name="quadrant_priority">优先级 · %1$s</string>
+    <string name="quadrant_hint">长按任务拖到其他象限，松手更新优先级</string>
+    <string name="quadrant_count">%1$d 项待办</string>
+    <string name="anniversary_no_upcoming">暂无倒计时</string>
+    <string name="anniversary_add">添加纪念日</string>
+    <string name="anniversary_edit">编辑纪念日</string>
+    <string name="anniversary_delete">删除纪念日</string>
+    <string name="anniversary_confirm_delete">确定要删除「%1$s」吗？</string>
+    <string name="anniversary_title">纪念日名称</string>
+    <string name="anniversary_empty">还没有纪念日</string>
+    <string name="anniversary_intro">选一个重要的日子，看看还有多少天。</string>
+    <string name="anniversary_days">还有 %1$d 天</string>
+    <string name="anniversary_past">已过 %1$d 天</string>
+    <string name="anniversary_left">剩余天数</string>
+    <string name="anniversary_elapsed">已过天数</string>
+    <string name="anniversary_date">日期</string>
+    <string name="anniversary_star">星标</string>
+    <string name="anniversary_heart">爱心</string>
+    <string name="anniversary_birthday">生日</string>
+    <string name="anniversary_title_error">请输入纪念日名称</string>
+    <string name="anniversary_write_error">未能保存更改，请重试</string>
+</resources>

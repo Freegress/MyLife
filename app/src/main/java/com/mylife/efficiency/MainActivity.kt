@@ -1,6 +1,22 @@
 package com.mylife.efficiency
 
+import android.Manifest
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.mylife.efficiency.domain.model.ReminderKind
+import com.mylife.efficiency.notification.AlertRef
+import com.mylife.efficiency.notification.ReminderNotifications
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -14,8 +30,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.mylife.efficiency.domain.model.AppSettings
 import com.mylife.efficiency.domain.settings.ThemeMode
-import com.mylife.efficiency.ui.navigation.EfficiencyNavHost
-import com.mylife.efficiency.ui.navigation.FocusRoute
+import com.mylife.efficiency.ui.navigation.*
 import com.mylife.efficiency.ui.theme.EfficiencyTheme
 
 /**
@@ -32,11 +47,55 @@ import com.mylife.efficiency.ui.theme.EfficiencyTheme
  */
 class MainActivity : ComponentActivity() {
 
+    private val entry = mutableStateOf<Intent?>(null)
+    private val container get() = (application as EfficiencyApplication).container
+    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) refreshAlarms()
+        else Toast.makeText(this, "通知未开启，可在设置的「专注与提醒」中开启", Toast.LENGTH_LONG).show()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        entry.value = intent
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshAlarms()
+    }
+
+    private fun refreshAlarms() {
+        lifecycleScope.launch {
+            container.focusTimer.handle("refresh")
+            container.reminderSync.refresh(force = true)
+        }
+    }
+
+    private fun requestNotificationsWhenNeeded() {
+        if (Build.VERSION.SDK_INT < 33 || ReminderNotifications.permitted(this)) return
+        val prefs = getSharedPreferences("permissions", MODE_PRIVATE)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                if (prefs.getBoolean("notificationAsked", false)) return@repeatOnLifecycle
+                combine(container.reminderSync.hasReminders, container.focusTimer.hasSession,
+                    container.settingsRepository.settings) { reminders, session, settings ->
+                    settings.remindersEnabled && (reminders || session)
+                }.first { it }
+                if (!ReminderNotifications.permitted(this@MainActivity)) {
+                    prefs.edit().putBoolean("notificationAsked", true).apply()
+                    permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val container = (application as EfficiencyApplication).container
+        if (savedInstanceState == null) entry.value = intent
+        requestNotificationsWhenNeeded()
 
         setContent {
             val themeMode by container.themeController.mode.collectAsStateWithLifecycle()
@@ -62,7 +121,45 @@ class MainActivity : ComponentActivity() {
                         onAccentChange = container.themeController::setAccent,
                         tabOrder = settings.tabOrder,
                     )
+                    val launch by entry
+                    LaunchedEffect(launch) {
+                        val incoming = launch ?: return@LaunchedEffect
+                        entry.value = null
+                        val route = incoming.destination() ?: return@LaunchedEffect
+                        navController.navigate(route) {
+                            launchSingleTop = true
+                            if (route == HomeRoute) popUpTo<HomeRoute> { inclusive = true }
+                        }
+                    }
                 }
+            }
+        }
+    }
+}
+
+private fun Intent.destination(): Any? {
+    if (flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
+    val path = when (action) {
+        ReminderNotifications.NEW_TASK -> "new"
+        ReminderNotifications.QUICK_FOCUS -> "focus"
+        ReminderNotifications.OPEN -> data?.takeIf { it.scheme == "mylife" && it.host == "open" }
+            ?.pathSegments?.joinToString("/") ?: return null
+        else -> return null
+    }
+    return when (path) {
+        "home" -> HomeRoute
+        "new" -> TaskNewRoute()
+        "focus" -> FocusRoute
+        "settings" -> MoreRoute
+        else -> {
+            val ref = AlertRef.parse(path) ?: return null
+            if (ref.kind != ReminderKind.ANNIVERSARY && ref.id <= 0) return null
+            when (ref.kind) {
+                ReminderKind.TASK -> TaskEditRoute(ref.id)
+                ReminderKind.HABIT -> HabitDetailRoute(ref.id)
+                ReminderKind.EVENT -> EventEditRoute(ref.id)
+                ReminderKind.INTERVAL -> IntervalRoute
+                ReminderKind.ANNIVERSARY -> AnniversariesRoute
             }
         }
     }

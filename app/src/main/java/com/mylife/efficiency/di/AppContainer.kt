@@ -26,9 +26,8 @@ import com.mylife.efficiency.domain.repository.ScheduleRepository
 import com.mylife.efficiency.domain.repository.TaskRepository
 import com.mylife.efficiency.domain.settings.SettingsRepository
 import com.mylife.efficiency.domain.settings.ThemeController
-import com.mylife.efficiency.notification.AlarmScheduler
-import com.mylife.efficiency.notification.IntervalAlarmScheduler
-import com.mylife.efficiency.notification.IntervalSync
+import com.mylife.efficiency.notification.FocusNotifications
+import com.mylife.efficiency.ui.screens.focus.FocusController
 import com.mylife.efficiency.notification.ReminderNotifications
 import com.mylife.efficiency.notification.ReminderSync
 import com.mylife.efficiency.ui.screens.calendar.CalendarFocus
@@ -83,41 +82,15 @@ class AppContainer(context: Context) {
     /** 任务 -> 日历 的一次性跳转请求（见 CalendarFocus 的注释）。 */
     val calendarFocus: CalendarFocus = CalendarFocus()
 
-    private val alarmScheduler: AlarmScheduler = AlarmScheduler(appContext)
-    private val intervalAlarmScheduler: IntervalAlarmScheduler = IntervalAlarmScheduler(appContext)
-
-    /**
-     * 提醒协调器：跟随数据变化重算提醒台账并排闹钟。
-     *
-     * 构造完立刻 start()：进程起来一次就把台账对齐一次，
-     * 这也是"关机期间错过 / 改过时间 / 删过任务"的兜底路径。
-     */
-    val reminderSync: ReminderSync = ReminderSync(
-        clock = clock,
-        settingsRepository = settingsRepository,
-        taskRepository = taskRepository,
-        scheduleRepository = scheduleRepository,
-        habitRepository = habitRepository,
-        reminderRepository = reminderRepository,
-        scheduler = alarmScheduler,
-        scope = applicationScope,
+    internal val focusTimer = FocusController(
+        clock, focusRepository, taskRepository, settingsRepository, applicationScope, FocusNotifications(appContext),
     )
-
-    /** 定时提醒（每隔一段时间提醒一次）的闹钟协调器，与 ReminderSync 同构、各自一条链。 */
-    val intervalSync: IntervalSync = IntervalSync(
-        clock = clock,
-        settingsRepository = settingsRepository,
-        intervalRepository = intervalReminderRepository,
-        scheduler = intervalAlarmScheduler,
-        scope = applicationScope,
-    )
+    internal val reminderSync = ReminderSync(appContext, this, applicationScope)
 
     init {
         ReminderNotifications.ensureChannel(appContext)
         reminderSync.start()
-        intervalSync.start()
     }
 
-    /** 数据库句柄仅用于测试与备份（阶段 8），业务代码不得直接用。 */
     internal fun database(): AppDatabase = database
 }

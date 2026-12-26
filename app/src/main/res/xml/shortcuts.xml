@@ -1,0 +1,10 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="add_task" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/task_new_title">
+        <intent android:action="com.mylife.efficiency.NEW_TASK" android:targetPackage="com.mylife.efficiency"
+            android:targetClass="com.mylife.efficiency.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="focus" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_focus">
+        <intent android:action="com.mylife.efficiency.QUICK_FOCUS" android:targetPackage="com.mylife.efficiency"
+            android:targetClass="com.mylife.efficiency.MainActivity" />
+    </shortcut>
+</shortcuts>

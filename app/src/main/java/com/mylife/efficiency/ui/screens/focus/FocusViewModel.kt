@@ -3,6 +3,10 @@ package com.mylife.efficiency.ui.screens.focus
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mylife.efficiency.notification.FocusNotifications
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.collect
 import com.mylife.efficiency.R
 import com.mylife.efficiency.di.AppContainer
 import com.mylife.efficiency.domain.model.AppSettings
@@ -72,17 +76,44 @@ data class FocusUiState(
  * 休息计时是**内存态**：只记录"休息开始时刻"，不做持久化，进程被回收就没了。
  * 这是有意的取舍（休息只是过渡，不该污染专注记录），已写进 KNOWN_ISSUES。
  */
-class FocusViewModel internal constructor(
+class FocusViewModel : ViewModel {
+    private val timer: FocusController
+
+    constructor(container: AppContainer) : super() {
+        timer = container.focusTimer
+    }
+
+    internal constructor(clock: Clock, repository: FocusRepository, taskRepository: TaskRepository,
+        settingsRepository: SettingsRepository) : super() {
+        timer = FocusController(clock, repository, taskRepository, settingsRepository, viewModelScope)
+    }
+
+    val uiState get() = timer.uiState
+    fun selectTask(id: Long?) = timer.selectTask(id)
+    fun setCountUp(value: Boolean) = timer.setCountUp(value)
+    fun setFocusMinutes(minutes: Int, sessionId: Long?) = timer.setFocusMinutes(minutes, sessionId)
+    fun setBreakMinutes(minutes: Int) = timer.setBreakMinutes(minutes)
+    fun start() { timer.start() }
+    fun pause() { timer.pause() }
+    fun resume() { timer.resume() }
+    fun finish() { timer.finish() }
+    fun skipBreak() = timer.skipBreak()
+    fun startBreak() = timer.startBreak()
+    fun consumeToast() = timer.consumeToast()
+    fun refresh() = timer.refresh()
+}
+
+/** 界面和广播共用一份会话，用同一把锁处理暂停和到点竞态。 */
+internal class FocusController(
     private val clock: Clock,
     private val repository: FocusRepository,
     private val taskRepository: TaskRepository,
     private val settingsRepository: SettingsRepository,
-) : ViewModel() {
-    constructor(container: AppContainer) : this(
-        container.clock, container.focusRepository, container.taskRepository, container.settingsRepository,
-    )
-
+    private val scope: CoroutineScope,
+    private val signals: FocusNotifications? = null,
+) {
     private val session = MutableStateFlow<FocusSession?>(null)
+    val hasSession = session.map { it != null }.distinctUntilChanged()
     private val selectedTaskId = MutableStateFlow<Long?>(null)
     private val now = MutableStateFlow(clock.instant())
     private val toast = MutableStateFlow<FocusToast?>(null)
@@ -94,10 +125,10 @@ class FocusViewModel internal constructor(
     private val loaded = MutableStateFlow(false)
 
     private val settings: StateFlow<AppSettings> = settingsRepository.settings
-        .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+        .stateIn(scope, SharingStarted.Eagerly, AppSettings())
 
     init {
-        viewModelScope.launch {
+        scope.launch {
             val initial = settingsRepository.settings.first()
             val active = runCatching { repository.active() }.getOrNull()
             session.value = active
@@ -105,11 +136,15 @@ class FocusViewModel internal constructor(
             selectedTaskId.value = active?.taskId
             tick(initial.breakMinutes)
             loaded.value = true
+            if (signals != null) {
+                combine(session, settings) { active, options -> active to options.remindersEnabled }
+                    .distinctUntilChanged().collect { (active, enabled) -> signals.render(active, enabled) }
+            }
         }
-        // 只在有活动会话或正在休息时每秒推进一次，闲置时不空转。
-        viewModelScope.launch {
-            combine(session, breakStart) { active, rest ->
-                active?.status == FocusStatus.RUNNING || rest != null
+        // UI 离开后由系统计时通知和到点闹钟接管，避免应用在后台逐秒轮询。
+        scope.launch {
+            combine(session, breakStart, now.subscriptionCount) { active, rest, observers ->
+                (signals == null || observers > 0) && (active?.status == FocusStatus.RUNNING || rest != null)
             }.collectLatest { running ->
                 if (running) while (true) {
                     if (loaded.value) tick()
@@ -147,6 +182,7 @@ class FocusViewModel internal constructor(
         session.value = null
         breakStart.value = end.takeIf { at < end.plusSeconds(restMinutes * 60L) }
         toast.value = null
+        if (settings.value.remindersEnabled) signals?.completed(requireNotNull(current.plannedSeconds), restMinutes, end)
         return true
     }
 
@@ -182,7 +218,7 @@ class FocusViewModel internal constructor(
             breakRemainingSeconds = breakRemaining,
             toast = currentToast,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FocusUiState())
+    }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), FocusUiState())
 
     private data class Options(
         val countUp: Boolean,
@@ -236,8 +272,8 @@ class FocusViewModel internal constructor(
         saveDuration { settingsRepository.setBreakMinutes(minutes) }
     }
 
-    private fun saveDuration(write: suspend () -> Unit) {
-        viewModelScope.launch {
+    private fun saveDuration(write: suspend () -> Unit): Job {
+        return scope.launch {
             try {
                 write()
             } catch (cancelled: CancellationException) {
@@ -248,10 +284,10 @@ class FocusViewModel internal constructor(
         }
     }
 
-    fun start() {
-        if (!loaded.value || session.value != null || starting) return
+    fun start(): Job? {
+        if (!loaded.value || session.value != null || starting) return null
         starting = true
-        viewModelScope.launch {
+        val job = scope.launch {
             countdownTarget = null
             val startedAt = clock.instant()
             val target = focusTarget(null, countUp.value, settings.value.focusMinutes)
@@ -270,13 +306,15 @@ class FocusViewModel internal constructor(
             session.value = runCatching { repository.get(id) }.getOrNull()
             now.value = startedAt
             toast.value = FocusToast(R.string.focus_toast_started)
-        }.invokeOnCompletion { starting = false }
+        }
+        job.invokeOnCompletion { starting = false }
+        return job
     }
 
     /** 快速切换、暂停和结束按点击顺序写入，避免旧的会话快照覆盖新状态。 */
-    private fun editActive(change: suspend (FocusSession) -> Unit) {
-        val id = session.value?.id ?: return
-        saveDuration {
+    private fun editActive(change: suspend (FocusSession) -> Unit): Job? {
+        val id = session.value?.id ?: return null
+        return saveDuration {
             changes.withLock {
                 val current = session.value ?: return@withLock
                 if (current.id == id && !settleIfDue(current, clock.instant())) {
@@ -329,7 +367,25 @@ class FocusViewModel internal constructor(
         toast.value = null
     }
 
+    suspend fun handle(action: String, id: Long? = null) {
+        loaded.first { it }
+        val job = when {
+            action == "startFocus" && id != null && session.value == null -> {
+                selectTask(id)
+                start()
+            }
+            id == null || id != session.value?.id -> null
+            action == "pause" -> pause()
+            action == "resume" -> resume()
+            action == "finish" -> finish()
+            else -> null
+        }
+        job?.join()
+        tick()
+        signals?.render(session.value, settings.value.remindersEnabled)
+    }
+
     fun refresh() {
-        viewModelScope.launch { if (loaded.value) tick() }
+        scope.launch { if (loaded.value) tick() }
     }
 }

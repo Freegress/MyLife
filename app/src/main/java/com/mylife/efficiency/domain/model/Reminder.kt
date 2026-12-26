@@ -15,13 +15,8 @@ enum class ReminderKind {
     /** 习惯每日提醒 */
     HABIT,
 
-    /**
-     * 定时提醒（每隔一段时间提醒一次）。
-     *
-     * 这一类不走 reminders 台账（它有自己的一张表与一条闹钟链），
-     * 只借用这里的枚举来复用通知渠道与 requestCode 算法。
-     */
     INTERVAL,
+    ANNIVERSARY,
 }
 
 /**

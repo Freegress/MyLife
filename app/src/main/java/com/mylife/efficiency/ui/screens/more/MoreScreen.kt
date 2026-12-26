@@ -1,9 +1,5 @@
 package com.mylife.efficiency.ui.screens.more
 
-import android.Manifest
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,14 +33,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mylife.efficiency.R
 import com.mylife.efficiency.ui.components.SoftIcons
 import com.mylife.efficiency.domain.model.AppSettings
 import com.mylife.efficiency.domain.settings.ThemeMode
-import com.mylife.efficiency.notification.ReminderNotifications
 import com.mylife.efficiency.ui.AppViewModelFactory
 import com.mylife.efficiency.ui.components.AppInfoHint
 import com.mylife.efficiency.ui.components.LocalSnackbarHost
@@ -87,18 +81,6 @@ fun MoreScreen(
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull() ?: "—"
-    }
-
-    // 通知权限是系统状态，可能在设置里被改掉，回到前台要重新读一次。
-    var canNotify by remember { mutableStateOf(ReminderNotifications.canNotify(context)) }
-    LifecycleResumeEffect(Unit) {
-        canNotify = ReminderNotifications.canNotify(context)
-        onPauseOrDispose { }
-    }
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        canNotify = granted && ReminderNotifications.canNotify(context)
     }
 
     val visibleTabs = TabDestination.visibleTabs(settings.tabOrder)
@@ -184,38 +166,7 @@ fun MoreScreen(
                 onCheckedChange = viewModel::setHabitRemindersEnabled,
             )
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = Spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.more_notification_permission),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = stringResource(
-                        if (canNotify) R.string.more_permission_granted else R.string.more_permission_missing,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (!canNotify) {
-                TextButton(
-                    onClick = {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                    },
-                ) {
-                    Text(stringResource(R.string.action_open_permission))
-                }
-            }
-        }
+        NotificationSettings(settings.remindersEnabled)
 
         SectionHeader(
             title = stringResource(R.string.more_layout),

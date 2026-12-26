@@ -1,109 +1,143 @@
 package com.mylife.efficiency.notification
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.mylife.efficiency.MainActivity
 import com.mylife.efficiency.R
-import com.mylife.efficiency.domain.model.ReminderKind
+import com.mylife.efficiency.domain.model.*
+import com.mylife.efficiency.ui.screens.habits.formatHabitValue
+import java.time.LocalDate
 
-/**
- * 提醒通知的唯一出口。
- *
- * 只有一个渠道：三类提醒（任务/日程/习惯）都用它。
- * 拆成三个渠道反而会让用户在系统设置里面对三个开关——设置页已经有分模块开关了。
- */
-object ReminderNotifications {
+internal object ReminderNotifications {
+    const val ALERTS = "schedule_alerts"
+    const val TIMER = "focus_time"
+    const val FINISH = "focus_finish"
+    const val POST_ID = 101
+    const val TIMER_ID = 102
+    const val FINISH_ID = 103
+    const val TEST_ID = 104
+    const val OPEN = "com.mylife.efficiency.OPEN"
+    const val NEW_TASK = "com.mylife.efficiency.NEW_TASK"
+    const val QUICK_FOCUS = "com.mylife.efficiency.QUICK_FOCUS"
+    private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
-    /** 渠道 id，改了要同步改设置页的说明。 */
-    const val CHANNEL_REMINDERS = "reminders"
-
-    /** 建渠道。Android 8.0+ 必须建，重复调用是幂等的。 */
     fun ensureChannel(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        val channel = NotificationChannel(
-            CHANNEL_REMINDERS,
-            context.getString(R.string.reminder_channel_name),
-            NotificationManager.IMPORTANCE_DEFAULT,
-        ).apply {
-            description = context.getString(R.string.reminder_channel_desc)
-            enableVibration(true)
+        fun create(id: String, title: String, importance: Int) {
+            if (manager.getNotificationChannel(id) != null) return
+            val channel = NotificationChannel(id, title, importance)
+            if (importance == NotificationManager.IMPORTANCE_LOW) channel.setSound(null, null)
+            else channel.enableVibration(true)
+            manager.createNotificationChannel(channel)
         }
-        manager.createNotificationChannel(channel)
+        create(ALERTS, "任务、习惯与日程", NotificationManager.IMPORTANCE_HIGH)
+        create(TIMER, "专注计时", NotificationManager.IMPORTANCE_LOW)
+        create(FINISH, "专注结束", NotificationManager.IMPORTANCE_HIGH)
     }
 
-    /**
-     * 是否允许发通知。
-     *
-     * Android 13+ 需要运行时权限，13 以下只要系统通知没被关掉就行；
-     * 一律用 [NotificationManagerCompat.areNotificationsEnabled] 兜底，
-     * 避免"权限给了但用户在系统里关掉了"这种情况仍然弹通知。
-     */
-    fun canNotify(context: Context): Boolean {
-        val granted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) == PackageManager.PERMISSION_GRANTED
-        } else {
-            true
+    fun permitted(context: Context): Boolean =
+        (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context,
+            Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
+            NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+    fun canNotify(context: Context, channel: String = ALERTS): Boolean =
+        permitted(context) && (context.getSystemService(NotificationManager::class.java)
+            ?.getNotificationChannel(channel)?.importance ?: 0) > NotificationManager.IMPORTANCE_NONE
+
+    fun open(context: Context, path: String): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = OPEN
+            data = Uri.parse("mylife://open/$path")
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
-        return granted && NotificationManagerCompat.from(context).areNotificationsEnabled()
+        return PendingIntent.getActivity(context, 0, intent, FLAGS)
     }
 
-    /** 发一条提醒。渠道不存在或权限缺失时静默失败，不抛给调用方。 */
-    fun notify(context: Context, kind: ReminderKind, targetId: Long, title: String, requestCode: Int) {
-        if (!canNotify(context)) return
-        ensureChannel(context)
+    fun command(context: Context, action: String, token: String): PendingIntent =
+        PendingIntent.getBroadcast(context, 0, Intent(context, ReminderReceiver::class.java).apply {
+            this.action = action
+            data = Uri.Builder().scheme("mylife").authority("command").appendPath(token).build()
+        }, FLAGS)
 
-        val contentIntent = PendingIntent.getActivity(
-            context,
-            requestCode,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
-        val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
+    fun builder(context: Context, channel: String, title: String, path: String): NotificationCompat.Builder =
+        NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
-            .setContentText(context.getString(bodyResOf(kind)))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(bodyResOf(kind))))
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setContentIntent(open(context, path))
             .setAutoCancel(true)
-            .setContentIntent(contentIntent)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .build()
 
-        runCatching {
-            NotificationManagerCompat.from(context)
-                .notify(kindNotificationId(kind, targetId), notification)
+    @SuppressLint("MissingPermission")
+    fun post(context: Context, channel: String, id: Int, builder: NotificationCompat.Builder, tag: String? = null): Boolean {
+        if (!canNotify(context, channel)) return false
+        return try {
+            NotificationManagerCompat.from(context).notify(tag, id, builder.build())
+            true
+        } catch (_: SecurityException) { false }
+    }
+
+    fun test(context: Context): Boolean = post(context, ALERTS, TEST_ID,
+        builder(context, ALERTS, "MyLife · 测试通知", "settings")
+            .setContentText("通知已送达，可在系统设置调整声音、振动和横幅。"))
+
+    fun cancel(context: Context, ref: AlertRef) {
+        NotificationManagerCompat.from(context).cancel(ref.token, POST_ID)
+    }
+
+    fun show(context: Context, alert: Alert, data: AgendaData, update: Boolean = false) {
+        val ref = alert.ref
+        val notification = builder(context, ALERTS, alert.title, ref.token)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setOnlyAlertOnce(update)
+        fun action(label: String, name: String) {
+            notification.addAction(0, label, command(context, name, ref.token))
         }
+        when (ref.kind) {
+            ReminderKind.TASK -> {
+                notification.setContentText(context.getString(R.string.reminder_body_task))
+                action("完成", "complete")
+                action("稍后 10 分钟", "snooze")
+                action("开始专注", "startFocus")
+            }
+            ReminderKind.HABIT -> {
+                val h = data.habit(ref) ?: return
+                val count = h.recordType == HabitRecordType.COUNT
+                val value = data.record(ref)?.value ?: 0.0
+                notification.setContentText(if (count) "已记录 ${formatHabitValue(value)} / ${formatHabitValue(h.targetValue)} ${h.unit}"
+                    else context.getString(R.string.reminder_body_habit))
+                if (h.recordType == HabitRecordType.CHECK || count) {
+                    action(if (count) "+1${h.unit}" else "打卡", "complete")
+                } else {
+                    notification.addAction(0, "记录", open(context, ref.token))
+                }
+                action("稍后 10 分钟", "snooze")
+                action("跳过", "skip")
+            }
+            else -> {
+                val text = when (ref.kind) {
+                    ReminderKind.ANNIVERSARY -> {
+                        val days = ref.day.toEpochDay() - LocalDate.now(data.zone).toEpochDay()
+                        if (days > 0) "还有 $days 天 · ${ref.day}" else "今天是纪念日"
+                    }
+                    ReminderKind.INTERVAL -> context.getString(R.string.reminder_body_interval)
+                    else -> context.getString(R.string.reminder_body_event)
+                }
+                notification.setContentText(text)
+                action("稍后 10 分钟", "snooze")
+            }
+        }
+        post(context, ALERTS, POST_ID, notification, ref.token)
     }
-
-    private fun bodyResOf(kind: ReminderKind): Int = when (kind) {
-        ReminderKind.TASK -> R.string.reminder_body_task
-        ReminderKind.EVENT -> R.string.reminder_body_event
-        ReminderKind.HABIT -> R.string.reminder_body_habit
-        ReminderKind.INTERVAL -> R.string.reminder_body_interval
-    }
-
-    /** 通知 id：每次提醒用独立 id，互不覆盖。 */
-    fun kindNotificationId(kind: ReminderKind, targetId: Long): Int =
-        ReminderCode.of(kind, targetId)
-}
-
-/** requestCode / 通知 id 的统一算法，闹钟与通知必须一致才能覆盖而不是叠加。 */
-internal object ReminderCode {
-    fun of(kind: ReminderKind, targetId: Long): Int =
-        (targetId % 100_000L).toInt() * 10 + kind.ordinal
 }

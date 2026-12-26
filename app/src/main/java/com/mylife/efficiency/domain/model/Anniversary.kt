@@ -16,6 +16,8 @@ data class Anniversary(
     val icon: AnniversaryIcon = AnniversaryIcon.STAR,
     val notes: String = "",
     val id: String = UUID.randomUUID().toString(),
+    val reminderDaysBefore: Int? = null,
+    val reminderMinutes: Int = 9 * 60,
 ) {
     val date: LocalDate get() = LocalDate.ofEpochDay(epochDay)
     fun daysFrom(today: LocalDate): Long = ChronoUnit.DAYS.between(today, date)

@@ -1,130 +1,176 @@
 package com.mylife.efficiency.notification
 
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import com.mylife.efficiency.domain.model.Habit
-import com.mylife.efficiency.domain.model.Reminder
-import com.mylife.efficiency.domain.model.ScheduleEntry
-import com.mylife.efficiency.domain.model.Task
-import com.mylife.efficiency.domain.reminder.planReminders
-import com.mylife.efficiency.domain.repository.HabitRepository
-import com.mylife.efficiency.domain.repository.ReminderRepository
-import com.mylife.efficiency.domain.repository.ScheduleRepository
-import com.mylife.efficiency.domain.repository.TaskRepository
-import com.mylife.efficiency.domain.settings.SettingsRepository
-import java.time.Clock
+import android.app.NotificationManager
+import android.content.Context
+import android.util.Log
+import com.mylife.efficiency.di.AppContainer
+import com.mylife.efficiency.domain.model.*
+import com.mylife.efficiency.domain.repository.mark
+import com.mylife.efficiency.widget.TodayWidget
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
-/**
- * 提醒台账的"协调器"：把源数据算成期望清单，再让台账与系统闹钟对齐。
- *
- * 设计要点（见 ADR-038）：
- * - 单向派生：只有这里写 reminders 表，UI 只改任务/日程/习惯上的提醒字段；
- * - 幂等：每次都是"算全量 → 比对 → 补差"，重复执行结果相同；
- * - 重启安全：广播来了直接重算一遍，不需要保存任何中间状态；
- * - 不做精确定时承诺：用 setAndAllowWhileIdle，Doze 下允许延迟。
- */
-class ReminderSync(
-    private val clock: Clock,
-    private val settingsRepository: SettingsRepository,
-    private val taskRepository: TaskRepository,
-    private val scheduleRepository: ScheduleRepository,
-    private val habitRepository: HabitRepository,
-    private val reminderRepository: ReminderRepository,
-    private val scheduler: AlarmScheduler,
+/** 只向系统登记最近一次唤醒，同一时刻的提醒一起派发。所有入口共用串行调度。 */
+internal class ReminderSync(
+    private val context: Context,
+    private val app: AppContainer,
     private val scope: CoroutineScope,
 ) {
+    private val alarm = AlarmScheduler(context)
+    private val lock = Mutex()
+    private val prefs = context.getSharedPreferences("alert_queue", Context.MODE_PRIVATE)
+    private val pendingReminders = MutableStateFlow(false)
+    val hasReminders = pendingReminders.asStateFlow()
+    private var initialized = false
+    private var registered: Instant? = null
 
-    internal data class Snapshot(
-        val settings: com.mylife.efficiency.domain.model.AppSettings,
-        val tasks: List<Task>,
-        val events: List<ScheduleEntry>,
-        val habits: List<Habit>,
-    )
-
-    /** 持续跟随数据变化自动对齐；进程级只调一次。 */
     fun start() {
-        scope.launch {
-            combine(
-                settingsRepository.settings,
-                taskRepository.observeAll(),
-                scheduleRepository.observeAll(),
-                habitRepository.observeActive(),
-            ) { settings, tasks, events, habits ->
-                Snapshot(settings, tasks, events, habits)
-            }.collectLatest { snapshot ->
-                withContext(Dispatchers.IO) { apply(snapshot) }
-            }
-        }
-    }
-
-    /** 供重启广播等一次性场景调用。 */
-    fun requestSync() {
-        scope.launch {
-            val snapshot = withContext(Dispatchers.IO) {
-                Snapshot(
-                    settings = settingsRepository.settings.first(),
-                    tasks = taskRepository.observeAll().first(),
-                    events = scheduleRepository.observeAll().first(),
-                    habits = habitRepository.observeActive().first(),
-                )
-            }
-            withContext(Dispatchers.IO) { apply(snapshot) }
-        }
-    }
-
-    /**
-     * 期望清单与台账比对，补新增、改变更、删多余。
-     *
-     * 比较键是 (kind, targetId)，比较内容是触发时间与标题——
-     * 只要有一项变了就覆盖重排，不区分"是改了时间还是改了标题"。
-     */
-    internal suspend fun apply(snapshot: Snapshot) {
-        val now = Instant.now(clock)
-        val zone = clock.zone
-        val planned = planReminders(
-            tasks = snapshot.tasks,
-            events = snapshot.events,
-            habits = snapshot.habits,
-            settings = snapshot.settings,
-            now = now,
-            zone = zone,
-        )
-        val existing = reminderRepository.all().associateBy { it.kind to it.targetId }
-        val plannedKeys = planned.mapTo(mutableSetOf()) { it.kind to it.targetId }
-
-        // 1. 删除：期望里没有的（任务删了、提醒被关掉、已处理完的一次性任务）。
-        existing.values
-            .filter { (it.kind to it.targetId) !in plannedKeys }
-            .forEach { stale ->
-                scheduler.cancel(stale)
-                reminderRepository.delete(stale.id)
-            }
-
-        // 2. 新增 / 更新。
-        planned.forEach { wanted ->
-            val current = existing[wanted.kind to wanted.targetId]
-            if (current != null && current.triggerAt == wanted.triggerAt && current.title == wanted.title) {
-                return@forEach
-            }
-            val row = Reminder(
-                id = current?.id ?: 0L,
-                kind = wanted.kind,
-                targetId = wanted.targetId,
-                triggerAt = wanted.triggerAt,
-                title = wanted.title,
-                body = "",
-                enabled = true,
-                repeatsDaily = wanted.repeatsDaily,
-                minutesOfDay = wanted.minutesOfDay,
+        scope.launch(Dispatchers.IO) {
+            // 只订阅数据表失效通知，避免每次打卡都把所有历史记录加载进内存。
+            val changes = app.database().invalidationTracker.createFlow(
+                "tasks", "task_occurrences", "habits", "habit_records", "schedule_entries", "interval_reminders",
             )
-            val id = reminderRepository.upsert(row)
-            scheduler.schedule(row.copy(id = if (row.id == 0L) id else row.id))
+            combine(changes, app.settingsRepository.settings, app.anniversaries.entries) { _, _, _ -> Unit }
+                .conflate().collect { refresh() }
+        }
+    }
+
+    private suspend fun read(): AgendaData {
+        val zone = ZoneId.systemDefault()
+        val day = app.clock.instant().atZone(zone).toLocalDate()
+        return AgendaData(
+            app.settingsRepository.settings.first(), app.taskRepository.observeAll().first(),
+            app.scheduleRepository.observeAll().first(), app.habitRepository.observeActive().first(),
+            app.habitRecordRepository.observeBetween(day.minusDays(1), day).first(),
+            app.intervalReminderRepository.all(), app.anniversaries.entries.first(), zone,
+        )
+    }
+
+    suspend fun refresh(force: Boolean = false, resetTime: Boolean = false) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            try {
+                reconcile(read(), force, resetTime)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.e("MyLife", "Unable to refresh reminder queue", error)
+                initialized = false
+                alarm.schedule(AlarmScheduler.NEXT, app.clock.instant().plusSeconds(60))
+            }
+        }
+    }
+
+    private suspend fun reconcile(data: AgendaData, force: Boolean = false, resetTime: Boolean = false) {
+        val now = app.clock.instant()
+        val day = now.atZone(data.zone).toLocalDate()
+        // 游标只覆盖最近一小时，重启或系统延迟时补发仍有效的提醒，避免启动后堆积旧通知。
+        val last = Instant.ofEpochMilli(prefs.getLong("through", now.toEpochMilli()))
+        val from = if (resetTime || last > now) now else maxOf(last, now.minusSeconds(3600))
+        if (!prefs.getBoolean("singleAlarm", false)) {
+            alarm.removeLegacy(app.reminderRepository.all(), data.intervals)
+            prefs.edit().putBoolean("singleAlarm", true).apply()
+        }
+        val next = data.upcoming(now)
+        pendingReminders.value = next.isNotEmpty()
+        val due = if (from < now) data.upcoming(from).filter { it.at <= now }.associateBy { it.ref }.toMutableMap()
+            else mutableMapOf()
+        val snoozed = mutableListOf<Instant>()
+        val edit = prefs.edit()
+        for ((key, value) in prefs.all) {
+            if (!key.startsWith("snooze/") || value !is Long) continue
+            val ref = AlertRef.parse(key.removePrefix("snooze/"))
+            val at = Instant.ofEpochMilli(value)
+            if (ref == null || !data.valid(ref) || at < now.minusSeconds(3600)) {
+                edit.remove(key)
+            } else if (at <= now) {
+                data.title(ref)?.let { due[ref] = Alert(ref, at, it) }
+                edit.remove(key)
+            } else {
+                snoozed.add(at)
+                due.remove(ref)
+            }
+        }
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        notifications?.activeNotifications?.filter { it.id == ReminderNotifications.POST_ID }?.forEach { posted ->
+            AlertRef.parse(posted.tag)?.let { ref ->
+                if (!data.valid(ref) || (ref.kind == ReminderKind.HABIT && ref.day < day)) {
+                    ReminderNotifications.cancel(context, ref)
+                }
+            }
+        }
+        val wake = listOfNotNull(next.firstOrNull()?.at, snoozed.minOrNull()).minOrNull()
+        if (force || !initialized || registered != wake) {
+            alarm.schedule(AlarmScheduler.NEXT, wake)
+            registered = wake
+            initialized = true
+        }
+        due.values.filter { data.valid(it.ref) }.forEach { ReminderNotifications.show(context, it, data) }
+        edit.putLong("through", now.toEpochMilli()).commit()
+        syncLedger(next)
+        TodayWidget.render(context, data, day)
+    }
+
+    private suspend fun syncLedger(next: List<Alert>) {
+        val previous = app.reminderRepository.all().associateBy { it.kind to it.targetId }.toMutableMap()
+        for (item in next) {
+            val plan = item.plan ?: continue
+            val old = previous.remove(plan.kind to plan.targetId)
+            val current = Reminder(id = old?.id ?: 0, kind = plan.kind, targetId = plan.targetId,
+                triggerAt = plan.triggerAt, title = plan.title, repeatsDaily = plan.repeatsDaily,
+                minutesOfDay = plan.minutesOfDay)
+            if (current != old) app.reminderRepository.upsert(current)
+        }
+        previous.values.forEach { app.reminderRepository.delete(it.id) }
+    }
+
+    suspend fun act(ref: AlertRef, action: String) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val data = read()
+            val now = app.clock.instant()
+            val today = now.atZone(data.zone).toLocalDate()
+            val widget = action == "widget"
+            if (widget && ref.day != today) {
+                TodayWidget.render(context, data, today)
+                return@withLock
+            }
+            if (!widget && !data.valid(ref)) {
+                ReminderNotifications.cancel(context, ref)
+                return@withLock
+            }
+            var partial = false
+            when (action) {
+                "snooze" -> prefs.edit().putLong("snooze/${ref.token}", now.plusSeconds(600).toEpochMilli()).commit()
+                "startFocus" -> withContext(Dispatchers.Main.immediate) {
+                    app.focusTimer.handle(action, ref.id)
+                }
+                "complete", "skip", "widget" -> when (ref.kind) {
+                    ReminderKind.TASK -> data.task(ref)?.takeUnless { it.isCompleted }?.let {
+                        app.taskRepository.mark(it, true, app.clock)
+                    }
+                    ReminderKind.HABIT -> {
+                        val habit = data.habit(ref) ?: return@withLock
+                        if (ref.day !in today.minusDays(1)..today) return@withLock
+                        val old = data.record(ref)
+                        val row = habit.quickRecord(ref.day, old, now, action == "skip") ?: return@withLock
+                        app.habitRecordRepository.upsert(row)
+                        partial = row.status == HabitStatus.MISSED
+                    }
+                    else -> return@withLock
+                }
+                else -> return@withLock
+            }
+            val updated = read()
+            if (partial && !widget) {
+                ReminderNotifications.show(context, Alert(ref, now, updated.title(ref).orEmpty()), updated, update = true)
+            } else {
+                ReminderNotifications.cancel(context, ref)
+            }
+            reconcile(updated)
         }
     }
 }

@@ -1,5 +1,12 @@
 package com.mylife.efficiency.ui.screens.tasks
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.provider.CalendarContract
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
+import java.time.LocalTime
+import java.time.ZoneId
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -89,7 +96,33 @@ internal fun TaskScheduleSheet(
         if (!state.isNew && state.plannedStartDate != null) {
             TextButton(onClick = onCalendar) { Text(stringResource(R.string.task_open_in_calendar)) }
         }
+        if (state.plannedStartDate != null || state.dueDate != null) {
+            val context = LocalContext.current
+            TextButton(enabled = state.title.isNotBlank() && !state.timeError, onClick = {
+                try {
+                    context.startActivity(state.calendarIntent(ZoneId.systemDefault()))
+                } catch (_: ActivityNotFoundException) {
+                    Toast.makeText(context, "未找到支持添加日程的手机日历", Toast.LENGTH_LONG).show()
+                } catch (_: SecurityException) {
+                    Toast.makeText(context, "手机日历不允许添加日程", Toast.LENGTH_LONG).show()
+                }
+            }) { Text(if (state.repeat.isRepeating) "添加本次到手机日历" else "添加到手机日历") }
+        }
     }
+}
+
+// 只把这一次交给系统日历编辑器确认，无需访问用户日历数据。
+internal fun TaskEditorUiState.calendarIntent(zone: ZoneId): Intent {
+    val date = requireNotNull(plannedStartDate ?: dueDate)
+    val time = if (plannedStartDate != null) plannedStartTime else dueTime
+    val start = date.atTime(time ?: LocalTime.of(9, 0)).atZone(zone)
+    val end = plannedEndDate?.atTime(plannedEndTime ?: start.toLocalTime())?.atZone(zone)
+        ?.takeIf { it > start } ?: start.plusMinutes(estimatedMinutes.toLongOrNull()?.takeIf { it in 1..10080 } ?: 30)
+    return Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
+        .putExtra(CalendarContract.Events.TITLE, title.trim())
+        .putExtra(CalendarContract.Events.DESCRIPTION, description)
+        .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, start.toInstant().toEpochMilli())
+        .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, end.toInstant().toEpochMilli())
 }
 
 @Composable

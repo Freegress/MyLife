@@ -1,6 +1,9 @@
 package com.mylife.efficiency.ui.screens.tools
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import com.mylife.efficiency.domain.model.Reminder
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -107,6 +110,11 @@ internal fun AnniversaryRow(item: Anniversary, today: LocalDate, modifier: Modif
             Text(item.title, fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(item.date.format(fullDate), fontSize = 12.sp, lineHeight = 18.sp, color = scheme.onSurfaceVariant)
+            item.reminderDaysBefore?.let { lead ->
+                val whenText = if (lead == 0) "当天" else "提前${lead}天"
+                Text("$whenText ${Reminder.timeOf(item.reminderMinutes)} 提醒",
+                    fontSize = 12.sp, lineHeight = 18.sp, color = accent)
+            }
         }
         if (days == 0L) {
             Text(stringResource(R.string.task_filter_today), fontSize = 19.sp, color = accent)
@@ -121,7 +129,7 @@ internal fun AnniversaryRow(item: Anniversary, today: LocalDate, modifier: Modif
     }
 }
 
-private enum class DatePanel { DATE, NOTES, DELETE }
+private enum class DatePanel { DATE, ICON, REMINDER, NOTES, DELETE }
 
 @Composable
 private fun AnniversaryEditor(
@@ -135,6 +143,8 @@ private fun AnniversaryEditor(
     var notes by rememberSaveable { mutableStateOf(original?.notes.orEmpty()) }
     var date by rememberSaveable { mutableStateOf(original?.date ?: today) }
     var icon by rememberSaveable { mutableStateOf(original?.icon ?: AnniversaryIcon.STAR) }
+    var lead by rememberSaveable { mutableStateOf(original?.reminderDaysBefore) }
+    var minutes by rememberSaveable { mutableIntStateOf(original?.reminderMinutes ?: 540) }
     var panel by rememberSaveable { mutableStateOf<DatePanel?>(null) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
@@ -160,12 +170,15 @@ private fun AnniversaryEditor(
         delta < 0 -> stringResource(R.string.anniversary_past, -delta)
         else -> stringResource(R.string.task_filter_today)
     }
+    val elapsed = lead?.let { date.minusDays(it.toLong()).atTime(Reminder.timeOf(minutes))
+        .isBefore(java.time.LocalDateTime.now()) } == true
+    val reminderLabel = lead?.let { if (it == 0) "当天" else "提前${it}天" }
     Dialog(onDismissRequest = { if (!saving) dismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         FloatingEditorCard(
             header = stringResource(if (original == null) R.string.anniversary_add else R.string.anniversary_edit),
             title = title, titleLabel = stringResource(R.string.anniversary_title),
             placeholder = stringResource(R.string.anniversary_title),
-            subtitle = date.format(fullDate) + "  ·  " + countdown,
+            subtitle = date.format(fullDate) + "  ·  " + countdown + (reminderLabel?.let { "  ·  $it ${Reminder.timeOf(minutes)}" } ?: ""),
             onTitle = { title = it; error = null },
             onSubtitle = { panel = DatePanel.DATE },
             onNotes = { panel = DatePanel.NOTES }, hasNotes = notes.isNotBlank(),
@@ -173,28 +186,55 @@ private fun AnniversaryEditor(
                 if (title.isBlank()) {
                     error = R.string.anniversary_title_error
                 } else {
-                    val item = Anniversary(title.trim(), date.toEpochDay(), icon, notes, original?.id ?: UUID.randomUUID().toString())
+                    val item = Anniversary(title.trim(), date.toEpochDay(), icon, notes, original?.id ?: UUID.randomUUID().toString(),
+                        reminderDaysBefore = lead, reminderMinutes = minutes)
                     commit { save(item) }
                 }
             },
-            onCancel = dismiss, saving = saving, error = error?.let { stringResource(it) },
+            onCancel = dismiss, saving = saving, error = error?.let { stringResource(it) } ?: if (elapsed) "提醒时间已过，保存后不会补发" else null,
             onDelete = if (original != null) ({ panel = DatePanel.DELETE }) else null,
         ) { palette ->
             EditorAction(SoftIcons.Calendar, stringResource(R.string.anniversary_date), palette.glass) {
                 panel = DatePanel.DATE
             }
+            EditorAction(icon.symbol(), "图标", palette.glass) { panel = DatePanel.ICON }
+            EditorAction(SoftIcons.Bell, reminderLabel ?: "提醒",
+                if (lead != null) palette.content else palette.glass) { panel = DatePanel.REMINDER }
+            EditorAction(SoftIcons.Note, "备注", if (notes.isNotBlank()) palette.content else palette.glass) {
+                panel = DatePanel.NOTES
+            }
+        }
+    }
+    when (panel) {
+        DatePanel.ICON -> CardSheet("纪念日图标", close, close) {
             AnniversaryIcon.entries.forEach { option ->
                 val label = when (option) {
                     AnniversaryIcon.STAR -> R.string.anniversary_star
                     AnniversaryIcon.HEART -> R.string.anniversary_heart
                     AnniversaryIcon.BIRTHDAY -> R.string.anniversary_birthday
                 }
-                EditorAction(option.symbol(), stringResource(label),
-                    if (icon == option) palette.content else palette.glass) { icon = option }
+                TextButton(onClick = { icon = option; close() }) {
+                    Icon(option.symbol(), null)
+                    Spacer(Modifier.width(12.dp))
+                    Text(stringResource(label))
+                }
             }
         }
-    }
-    when (panel) {
+        DatePanel.REMINDER -> {
+            var draft by rememberSaveable { mutableIntStateOf(lead ?: 0) }
+            AppTimePickerDialog(initial = Reminder.timeOf(minutes), onDismiss = close,
+                title = "纪念日提醒 · " + date.minusDays(draft.toLong()).format(fullDate),
+                onConfirm = { minutes = Reminder.minutesOf(it); lead = draft; close() },
+                dateActions = {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        RulerChip("不提醒") { lead = null; close() }
+                        listOf(0, 1, 3, 7).forEach { days ->
+                            RulerChip(if (days == 0) "当天" else "提前${days}天", draft == days) { draft = days }
+                        }
+                    }
+                })
+        }
         DatePanel.DATE -> AppDatePickerDialog(date, close) { date = it; close() }
         DatePanel.NOTES -> EditorNotesSheet(notes, close) { notes = it; close() }
         DatePanel.DELETE -> if (original != null) ConfirmDialog(

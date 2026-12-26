@@ -9,6 +9,7 @@ import com.mylife.efficiency.domain.model.ScheduleEntry
 import com.mylife.efficiency.domain.model.Task
 import com.mylife.efficiency.domain.model.anchorDate
 import com.mylife.efficiency.domain.model.onDate
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -27,6 +28,7 @@ data class PlannedReminder(
     val title: String,
     val repeatsDaily: Boolean = false,
     val minutesOfDay: Int? = null,
+    val occurrenceDay: LocalDate? = null,
 )
 
 /** 重复提醒向后找下一次的上限，防止规则写错时死循环。 */
@@ -46,6 +48,7 @@ fun planReminders(
     settings: AppSettings,
     now: Instant,
     zone: ZoneId,
+    finishedHabits: Set<Long> = emptySet(),
 ): List<PlannedReminder> {
     if (!settings.remindersEnabled) return emptyList()
 
@@ -55,12 +58,12 @@ fun planReminders(
         tasks.forEach { task ->
             val base = task.reminderAt ?: return@forEach
             if (task.isCompleted) return@forEach
-            val trigger = if (task.repeat.isRepeating) task.nextReminder(now, zone)
-                else base.takeIf { it > now }
-            if (trigger == null) return@forEach
+            val instance = if (task.repeat.isRepeating) task.nextReminder(now, zone) else task
+            val trigger = instance?.reminderAt?.takeIf { it > now } ?: return@forEach
             planned += PlannedReminder(
                 kind = ReminderKind.TASK,
                 targetId = task.id,
+                occurrenceDay = instance.anchorDate(zone),
                 triggerAt = trigger,
                 title = task.title,
                 repeatsDaily = task.repeat.isRepeating,
@@ -72,10 +75,14 @@ fun planReminders(
     if (settings.eventRemindersEnabled) {
         events.forEach { entry ->
             val base = entry.reminderAt ?: return@forEach
-            val trigger = nextTrigger(base, entry.repeat, now, zone) ?: return@forEach
+            // 每周规则约束的是日程开始日，提前提醒可能落在前一天。
+            val lead = Duration.between(base, entry.startAt)
+            val start = nextTrigger(entry.startAt, entry.repeat, now.plus(lead), zone) ?: return@forEach
+            val trigger = start.minus(lead)
             planned += PlannedReminder(
                 kind = ReminderKind.EVENT,
                 targetId = entry.id,
+                occurrenceDay = start.atZone(zone).toLocalDate(),
                 triggerAt = trigger,
                 title = entry.title,
                 repeatsDaily = entry.repeat.isRepeating,
@@ -91,13 +98,15 @@ fun planReminders(
             val trigger = nextDailyTrigger(
                 minutesOfDay = minutes,
                 repeat = habit.repeat,
-                today = now.atZone(zone).toLocalDate(),
+                today = maxOf(habit.createdAt.atZone(zone).toLocalDate(),
+                    now.atZone(zone).toLocalDate().plusDays(if (habit.id in finishedHabits) 1 else 0)),
                 now = now,
                 zone = zone,
             ) ?: return@forEach
             planned += PlannedReminder(
                 kind = ReminderKind.HABIT,
                 targetId = habit.id,
+                occurrenceDay = trigger.atZone(zone).toLocalDate(),
                 triggerAt = trigger,
                 title = habit.name,
                 repeatsDaily = true,
@@ -110,13 +119,13 @@ fun planReminders(
 }
 
 /** 按任务发生日检查完成状态。提前提醒可能在前一天，调时后也需要重新排定。 */
-private fun Task.nextReminder(now: Instant, zone: ZoneId): Instant? {
+private fun Task.nextReminder(now: Instant, zone: ZoneId): Task? {
     val first = anchorDate(zone)
     val leadDays = first.toEpochDay() - requireNotNull(reminderAt).atZone(zone).toLocalDate().toEpochDay()
     val from = maxOf(first, now.atZone(zone).toLocalDate().plusDays(leadDays - 1))
     for (offset in 0L..REMINDER_LOOKAHEAD_DAYS) {
         val instance = onDate(from.plusDays(offset), zone) ?: continue
-        if (!instance.isCompleted) instance.reminderAt?.takeIf { it > now }?.let { return it }
+        if (!instance.isCompleted && instance.reminderAt?.isAfter(now) == true) return instance
     }
     return null
 }
@@ -163,8 +172,8 @@ private fun nextOccurrence(
     now: Instant,
     zone: ZoneId,
 ): Instant? {
-    var date = baseDate
-    val limit = baseDate.plusDays(REMINDER_LOOKAHEAD_DAYS)
+    var date = maxOf(baseDate, now.atZone(zone).toLocalDate())
+    val limit = date.plusDays(REMINDER_LOOKAHEAD_DAYS)
     while (!date.isAfter(limit)) {
         if (repeat.occursOn(date)) {
             val candidate = Reminder.at(date, minutesOfDay, zone)

@@ -1,18 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!--
-      权限说明（阶段 7，见 docs/DECISIONS.md ADR-039）：
-      - POST_NOTIFICATIONS：Android 13+ 的运行时权限，用于任务/日程/习惯提醒。
-        运行时会先解释用途再申请，拒绝了只是没有通知，功能本身照常可用。
-      - RECEIVE_BOOT_COMPLETED：重启后系统清空所有 AlarmManager 闹钟，
-        没有它提醒就永久失效。
-      刻意没有申请的权限：
-      - SCHEDULE_EXACT_ALARM / USE_EXACT_ALARM：本应用不需要秒级精确，
-        setAndAllowWhileIdle 已经够用，Doze 下允许延迟几分钟。
-      - FOREGROUND_SERVICE：专注计时用时间戳恢复，不需要常驻前台服务。
-    -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
@@ -28,16 +19,19 @@
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/app_name">
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 
-        <!-- 闹钟响铃：只发通知，不碰数据库。 -->
-        <receiver
-            android:name=".notification.IntervalReceiver"
-            android:exported="false" />
+        <receiver android:name=".widget.TodayWidget" android:label="@string/today_widget_title" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/today_widget" />
+        </receiver>
 
         <receiver
             android:name=".notification.ReminderReceiver"
@@ -50,6 +44,8 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>

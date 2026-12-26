@@ -58,3 +58,8 @@ Windows PowerShell 下将 `./gradlew` 换成 `.\gradlew.bat`。调试安装包�
 系统通知用于任务、日程和习惯提醒。设备重启后，应用会重新安排提醒。省电策略可能导致提醒延迟。
 
 开发记录包括[技术决策](docs/DECISIONS.md)、[测试说明](docs/TESTING.md)、[实施计划](docs/IMPLEMENTATION_PLAN.md)和[已知问题](docs/KNOWN_ISSUES.md)。部分记录来自早期版本。
+
+## 贡献者
+
+- [Freegress](https://github.com/Freegress)（项目作者）负责功能规划、界面设计和交互反馈。
+- [OpenAI Codex](https://openai.com/codex/)（AI 编程助手）协助实现首页时间轴、四象限拖拽和重复任务等功能，编写并运行测试。
